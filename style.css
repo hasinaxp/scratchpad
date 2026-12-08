@@ -1737,6 +1737,71 @@ main {
     pointer-events: none;
 }
 
+/* Pending cut: marching ants until it is pasted, cancelled with Esc, or another edit lands. */
+.table-cut-mark {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    pointer-events: none;
+    background:
+        linear-gradient(90deg, var(--acc-col) 50%, transparent 50%) repeat-x 0 0 / 8px 2px,
+        linear-gradient(90deg, var(--acc-col) 50%, transparent 50%) repeat-x 0 100% / 8px 2px,
+        linear-gradient(0deg, var(--acc-col) 50%, transparent 50%) repeat-y 0 0 / 2px 8px,
+        linear-gradient(0deg, var(--acc-col) 50%, transparent 50%) repeat-y 100% 0 / 2px 8px;
+    animation: table-ants 0.6s linear infinite;
+}
+
+@keyframes table-ants {
+    to {
+        background-position: 8px 0, -8px 100%, 0 -8px, 100% 8px;
+    }
+}
+
+/* Ranges referenced by the formula being edited; the border color is set per reference. */
+.table-ref-box {
+    position: absolute;
+    z-index: 1;
+    box-sizing: border-box;
+    border: 2px solid;
+    pointer-events: none;
+}
+
+.table-suggest {
+    position: fixed;
+    z-index: 60;
+    min-width: 220px;
+    padding: 4px;
+    background: #1c1c1c;
+    border: 1px solid #333;
+    border-radius: 6px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    font-family: monospace;
+    font-size: 12px;
+}
+
+.table-suggest[hidden] {
+    display: none;
+}
+
+.table-suggest [role="option"] {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    color: #ddd;
+    cursor: pointer;
+}
+
+.table-suggest [role="option"] span {
+    color: #7f848e;
+}
+
+.table-suggest [aria-selected="true"],
+.table-suggest [role="option"]:hover {
+    background: #1f3331;
+}
+
 .table-grid.is-move-edge,
 .table-grid.is-move-edge *,
 .table-grid[data-drag="move"] * {
@@ -1895,7 +1960,7 @@ main {
     padding: 4px;
     display: flex;
     flex-direction: column;
-    background: #1c1c1c;
+    background: #161616;
     border: 1px solid #333;
     border-radius: 8px;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -1949,7 +2014,7 @@ main {
    containing block for the fixed-position flyout nested inside the context menu. */
 .context-menu,
 .sidebar-submenu {
-    background: linear-gradient(180deg, rgba(34, 34, 34, 0.4), rgba(17, 17, 17, 0.45)); /* --back-col -> --back-col-body */
+    background: linear-gradient(180deg, rgba(34, 34, 34, 0.64), rgba(28, 28, 28, 0.68)); /* neutral grey, opaque enough that colored text below can't tint it */
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 6px;
     box-shadow:
@@ -1965,14 +2030,14 @@ main {
     inset: 0;
     z-index: -1;
     border-radius: inherit;
-    -webkit-backdrop-filter: blur(8px) saturate(120%);
-    backdrop-filter: blur(8px) saturate(120%);
+    -webkit-backdrop-filter: blur(8px) saturate(40%);
+    backdrop-filter: blur(8px) saturate(40%);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .context-menu,
     .sidebar-submenu {
-        background: rgba(17, 17, 17, 0.96);
+        background: rgba(20, 20, 20, 0.97);
     }
 }
 

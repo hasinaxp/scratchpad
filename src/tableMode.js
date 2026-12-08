@@ -1,8 +1,10 @@
 import {
     CellError,
+    FUNCTIONS,
     colName,
     evaluateSheet,
     fillSeries,
+    findRefs,
     formatValue,
     parseCellName,
     transformRefs
@@ -23,6 +25,10 @@ const MIN_WIDTH = 36;
 const OVERSCAN = 8;
 const EDGE = 4;
 const HISTORY_LIMIT = 50;
+const MAX_FIT_WIDTH = 600;
+const REF_COLORS = ['#4e9cff', '#ff6b6b', '#c678dd', '#98c379', '#e5c07b', '#56b6c2'];
+// A formula is waiting for an operand when the text before the caret ends in one of these.
+const POINTABLE = /[=(,+\-*/^&<>:]\s*$/;
 
 const MENU_ITEMS = [
     ['cut', 'Cut', 'Ctrl+X'],
@@ -49,6 +55,8 @@ const MENU_ITEMS = [
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const emptyRow = (cols) => Array.from({ length: cols }, () => '');
 const cellLabel = (r, c) => `${colName(c)}${r + 1}`;
+// True when formula text ends inside a "string literal" ("" escapes count as two quotes, so parity holds).
+const inString = (text) => (text.match(/"/g) || []).length % 2 === 1;
 
 // Quote-aware CSV/TSV parser; the delimiter is guessed from the text unless given.
 const parseDelimited = (text, delimiter = text.includes('\t') ? '\t' : ',') => {
@@ -154,6 +162,9 @@ export class TableModeController {
         this.tabId = null;
         this.histories = new Map();
         this.windowKey = '';
+        this.point = null;
+        this.suggest = null;
+        this.refBoxes = [];
 
         this.sheet = makeDiv('table-sheet');
         this.table = document.createElement('table');
@@ -164,12 +175,14 @@ export class TableModeController {
         this.fillHandle.title = 'Drag to fill a series, double-click to fill down';
         this.preview = makeDiv('table-drag-preview');
         this.preview.hidden = true;
+        this.cutMark = makeDiv('table-cut-mark');
+        this.cutMark.hidden = true;
         this.editor = document.createElement('input');
         this.editor.className = 'table-cell-editor';
         this.editor.spellcheck = false;
         this.editor.autocomplete = 'off';
         this.editor.hidden = true;
-        this.sheet.append(this.table, this.selBox, this.activeBox, this.preview, this.fillHandle, this.editor);
+        this.sheet.append(this.table, this.selBox, this.activeBox, this.cutMark, this.preview, this.fillHandle, this.editor);
         this.grid.replaceChildren(this.sheet);
 
         this.menu = makeDiv('table-menu');
@@ -179,6 +192,11 @@ export class TableModeController {
             ? `<button type="button" role="menuitem" data-table-action="${item[0]}"><span>${item[1]}</span><kbd>${keyLabel(item[2] || '')}</kbd></button>`
             : '<hr>')).join('');
         document.body.append(this.menu);
+
+        this.suggestBox = makeDiv('table-suggest');
+        this.suggestBox.hidden = true;
+        this.suggestBox.setAttribute('role', 'listbox');
+        document.body.append(this.suggestBox);
 
         this.bindEvents();
         this.layout();
@@ -379,6 +397,10 @@ export class TableModeController {
         this.placeBox(this.activeBox, this.rect(ar, ac, ar, ac));
         this.fillHandle.style.left = `${box.left + box.width - 4}px`;
         this.fillHandle.style.top = `${box.top + box.height - 4}px`;
+        const cut = this.clipboard?.cut;
+        this.cutMark.hidden = !cut;
+        if (cut) this.placeBox(this.cutMark, this.rect(cut.r1, cut.c1, cut.r2, cut.c2));
+        this.drawRefs();
         this.paintHeaders();
 
         this.cellName.textContent = this.selBox.hidden ? cellLabel(ar, ac) : `${cellLabel(r1, c1)}:${cellLabel(r2, c2)}`;
@@ -454,9 +476,9 @@ export class TableModeController {
         };
     }
 
-    pushHistory() {
+    pushHistory(state = this.snapshot()) {
         const history = this.history();
-        history.undo.push(this.snapshot());
+        history.undo.push(state);
         if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
         history.redo = [];
     }
@@ -472,6 +494,8 @@ export class TableModeController {
     }
 
     mutate(fn) {
+        // Like spreadsheets, any edit cancels a pending cut.
+        if (this.clipboard?.cut) this.clipboard.cut = null;
         this.pushHistory();
         fn();
         this.commit();
@@ -682,8 +706,25 @@ export class TableModeController {
         const c2 = Math.max(c1, Math.min(this.range().c2, this.used.cols - 1));
         const raw = this.cells.slice(r1, r2 + 1).map((row) => row.slice(c1, c2 + 1));
         const text = this.toDelimited(r1, c1, r2, c2, '\t');
-        this.clipboard = { text, raw, r: r1, c: c1 };
+        this.clipboard = { text, raw, r: r1, c: c1, cut: null };
+        this.drawSelection();
         return text;
+    }
+
+    // Cut only marks the range; pasting it here moves the cells (see pasteText), like spreadsheets.
+    cutRange() {
+        const text = this.copyRange();
+        const { raw, r, c } = this.clipboard;
+        this.clipboard.cut = { r1: r, c1: c, r2: r + raw.length - 1, c2: c + raw[0].length - 1 };
+        this.drawSelection();
+        return text;
+    }
+
+    cancelCut() {
+        if (!this.clipboard?.cut) return false;
+        this.clipboard.cut = null;
+        this.drawSelection();
+        return true;
     }
 
     toDelimited(r1, c1, r2, c2, delimiter) {
@@ -702,7 +743,13 @@ export class TableModeController {
         let block;
         // Our own copy pastes formulas with shifted refs; anything else pastes as values.
         if (this.clipboard && text === this.clipboard.text) {
-            const { raw, r, c } = this.clipboard;
+            const { raw, r, c, cut } = this.clipboard;
+            if (cut) {
+                // A cut pastes once, as a move: formulas pointing at the cut cells follow them.
+                this.clipboard = null;
+                this.moveRange(cut, ar - r, ac - c);
+                return;
+            }
             block = raw.map((row) => row.map((value) => this.shiftFormula(value, ar - r, ac - c)));
         } else {
             block = parseDelimited(text.replace(/\r?\n$/, ''), '\t');
@@ -845,18 +892,21 @@ export class TableModeController {
         this.editor.value = initial ?? this.cells[ar][ac];
         this.placeBox(this.editor, b);
         this.editor.style.minWidth = `${b.width}px`;
-        this.editor.style.width = `${Math.max(b.width, (this.editor.value.length + 2) * 7.5)}px`;
         this.editor.hidden = false;
         this.fillHandle.hidden = true;
         this.editor.focus({ preventScroll: true });
         this.editor.setSelectionRange(this.editor.value.length, this.editor.value.length);
-        this.formulaInput.value = this.editor.value;
+        this.point = null;
+        this.onFormulaInput(this.editor, false);
     }
 
     stopEdit(refocus = true) {
         this.editing = null;
+        this.point = null;
+        this.hideSuggest();
         this.editor.hidden = true;
         this.fillHandle.hidden = false;
+        this.drawRefs();
         if (refocus) this.grid.focus({ preventScroll: true });
     }
 
@@ -867,6 +917,138 @@ export class TableModeController {
         this.stopEdit(refocus);
         this.sel = { ar: r, ac: c, fr: r, fc: c };
         this.setActiveValue(value);
+    }
+
+    /* ---------- formula assist: point mode, reference outlines, function autocomplete ---------- */
+
+    // The input a formula is being typed into: the in-cell editor or the formula bar.
+    formulaTarget() {
+        if (this.editing) return this.editor;
+        return document.activeElement === this.formulaInput ? this.formulaInput : null;
+    }
+
+    canPoint(input) {
+        if (!input?.value.startsWith('=')) return false;
+        const before = input.value.slice(0, input.selectionStart);
+        return Boolean(this.point) || (POINTABLE.test(before) && !inString(before));
+    }
+
+    // Inserts a reference to (r, c) at the caret, or replaces the one being pointed; extend makes a range from the anchor.
+    pointTo(input, r, c, extend) {
+        if (!this.point) this.point = { start: input.selectionStart, end: input.selectionEnd, anchor: { r, c } };
+        if (!extend) this.point.anchor = { r, c };
+        this.point.focus = { r, c };
+        const a = this.point.anchor;
+        const text = a.r === r && a.c === c
+            ? cellLabel(r, c)
+            : `${cellLabel(Math.min(a.r, r), Math.min(a.c, c))}:${cellLabel(Math.max(a.r, r), Math.max(a.c, c))}`;
+        input.setRangeText(text, this.point.start, this.point.end, 'end');
+        this.point.end = this.point.start + text.length;
+        this.onFormulaInput(input, false);
+    }
+
+    // Arrows in point mode: the first press starts from the edited cell, later ones from the pointed cell.
+    pointMove(dr, dc, extend) {
+        const from = this.point?.focus ?? { r: this.editing.r, c: this.editing.c };
+        const r = clamp(from.r + dr, 0, this.rows - 1);
+        const c = clamp(from.c + dc, 0, this.cols - 1);
+        this.pointTo(this.editor, r, c, extend);
+        this.scrollToCell(r, c);
+        this.renderWindow();
+    }
+
+    // Runs after every change to a formula input; typed is false when the change came from pointing.
+    onFormulaInput(input, typed) {
+        if (typed) this.point = null;
+        if (input === this.editor) {
+            this.formulaInput.value = this.editor.value;
+            const minWidth = parseFloat(this.editor.style.minWidth) || 0;
+            this.editor.style.width = `${Math.max(minWidth, (this.editor.value.length + 2) * 7.5)}px`;
+        }
+        this.drawRefs();
+        this.updateSuggest(typed ? input : null);
+    }
+
+    // Outlines every range the formula being typed refers to, one color per reference.
+    drawRefs() {
+        const input = this.formulaTarget();
+        const refs = input ? findRefs(input.value) : [];
+        refs.forEach(({ a, b }, i) => {
+            if (!this.refBoxes[i]) {
+                this.refBoxes.push(makeDiv('table-ref-box'));
+                this.sheet.append(this.refBoxes[i]);
+            }
+            const box = this.refBoxes[i];
+            const r1 = Math.min(a.row, b.row);
+            const c1 = Math.min(a.col, b.col);
+            box.hidden = r1 >= this.rows || c1 >= this.cols;
+            if (box.hidden) return;
+            const r2 = Math.min(Math.max(a.row, b.row), this.rows - 1);
+            const c2 = Math.min(Math.max(a.col, b.col), this.cols - 1);
+            box.style.borderColor = REF_COLORS[i % REF_COLORS.length];
+            this.placeBox(box, this.rect(r1, c1, r2, c2));
+        });
+        this.refBoxes.slice(refs.length).forEach((box) => {
+            box.hidden = true;
+        });
+    }
+
+    // Offers function names while the caret ends a bare name in a formula, outside string literals.
+    updateSuggest(input) {
+        const before = input?.value.startsWith('=') ? input.value.slice(0, input.selectionStart) : '';
+        const m = /(?:^=|[^A-Za-z0-9_$.])([A-Za-z][A-Za-z0-9_.]*)$/.exec(before);
+        const prefix = m && !inString(before) ? m[1].toUpperCase() : '';
+        const names = prefix ? Object.keys(FUNCTIONS).filter((name) => name.startsWith(prefix)) : [];
+        if (!names.length) {
+            this.hideSuggest();
+            return;
+        }
+        this.suggest = { input, names, index: 0, start: before.length - prefix.length };
+        this.renderSuggest();
+    }
+
+    renderSuggest() {
+        const { input, names, index } = this.suggest;
+        this.suggestBox.innerHTML = names.map((name, i) => (
+            `<div role="option" aria-selected="${i === index}" data-name="${name}"><b>${name}</b><span>${escapeHtml(FUNCTIONS[name])}</span></div>`
+        )).join('');
+        this.suggestBox.hidden = false;
+        const box = input.getBoundingClientRect();
+        const height = this.suggestBox.offsetHeight;
+        this.suggestBox.style.left = `${box.left}px`;
+        this.suggestBox.style.top = `${box.bottom + height + 2 > window.innerHeight ? box.top - height - 2 : box.bottom + 2}px`;
+    }
+
+    hideSuggest() {
+        this.suggest = null;
+        this.suggestBox.hidden = true;
+    }
+
+    acceptSuggest(name = this.suggest.names[this.suggest.index]) {
+        const { input, start } = this.suggest;
+        input.setRangeText(`${name}(`, start, input.selectionStart, 'end');
+        this.onFormulaInput(input, true);
+    }
+
+    // Keys for an open suggestion list; returns true when the key was used.
+    suggestKey(event) {
+        if (!this.suggest) return false;
+        const { key } = event;
+        if (key === 'ArrowDown' || key === 'ArrowUp') {
+            const { names, index } = this.suggest;
+            this.suggest.index = (index + (key === 'ArrowDown' ? 1 : -1) + names.length) % names.length;
+            this.renderSuggest();
+        } else if (key === 'Tab' || key === 'Enter') {
+            this.acceptSuggest();
+        } else if (key === 'Escape') {
+            this.hideSuggest();
+        } else {
+            if (key === 'ArrowLeft' || key === 'ArrowRight') this.hideSuggest();
+            return false;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        return true;
     }
 
     /* ---------- drags: select, fill handle, move ---------- */
@@ -920,6 +1102,11 @@ export class TableModeController {
         const p = this.pointAt(d.x, d.y);
         const o = d.origin;
 
+        if (d.mode === 'point') {
+            const input = this.formulaTarget();
+            if (input) this.pointTo(input, p.r, p.c, true);
+            return;
+        }
         if (d.mode === 'cell' || d.mode === 'col' || d.mode === 'row') {
             this.select({ type: d.mode, r: p.r, c: p.c }, true);
             return;
@@ -962,7 +1149,8 @@ export class TableModeController {
         event.stopPropagation();
         const startX = event.clientX;
         const startWidth = this.colWidth(c);
-        this.pushHistory();
+        // Recorded only if the width changes, so a plain click (or a double-click to autofit) adds no undo step.
+        const before = this.snapshot();
         const onMove = (moveEvent) => {
             this.widths = Array.from({ length: Math.max(this.widths.length, c + 1) }, (_, i) => this.colWidth(i));
             this.widths[c] = Math.max(MIN_WIDTH, Math.round(startWidth + moveEvent.clientX - startX));
@@ -973,10 +1161,34 @@ export class TableModeController {
         const onUp = () => {
             window.removeEventListener('mousemove', onMove);
             window.removeEventListener('mouseup', onUp);
+            if (this.colWidth(c) === startWidth) return;
+            this.pushHistory(before);
             this.emitChange();
         };
         window.addEventListener('mousemove', onMove);
         window.addEventListener('mouseup', onUp);
+    }
+
+    // Double-click on a column edge: fit that column, or every column of a whole-column selection, to its content.
+    autofit(c) {
+        const { r1, c1, r2, c2 } = this.range();
+        const [from, to] = r1 === 0 && r2 === this.rows - 1 && c >= c1 && c <= c2 ? [c1, c2] : [c, c];
+        const style = getComputedStyle(this.table.querySelector('td') || this.table);
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        // Cell padding (6px each side) plus the border and a little slack.
+        const padding = 16;
+        this.mutate(() => {
+            this.widths = Array.from({ length: Math.max(this.widths.length, to + 1) }, (_, i) => this.colWidth(i));
+            for (let col = from; col <= to; col += 1) {
+                let widest = 0;
+                for (let r = 0; r < this.used.rows; r += 1) {
+                    const text = formatValue(this.valueAt(r, col));
+                    if (text) widest = Math.max(widest, ctx.measureText(text).width);
+                }
+                this.widths[col] = widest ? clamp(Math.ceil(widest) + padding, MIN_WIDTH, MAX_FIT_WIDTH) : DEFAULT_WIDTH;
+            }
+        });
     }
 
     /* ---------- menu & actions ---------- */
@@ -987,10 +1199,7 @@ export class TableModeController {
             undo: () => this.restore('undo', 'redo'),
             redo: () => this.restore('redo', 'undo'),
             copy: () => navigator.clipboard?.writeText(this.copyRange()),
-            cut: () => {
-                navigator.clipboard?.writeText(this.copyRange());
-                this.clearRange();
-            },
+            cut: () => navigator.clipboard?.writeText(this.cutRange()),
             paste: () => navigator.clipboard?.readText().then((text) => this.pasteText(text)).catch(() => {}),
             insertRowAbove: () => this.insertRows(r1, r2 - r1 + 1),
             insertRowBelow: () => this.insertRows(r2 + 1, r2 - r1 + 1),
@@ -1062,6 +1271,7 @@ export class TableModeController {
 
         this.grid.addEventListener('scroll', () => {
             this.hideMenu();
+            this.hideSuggest();
             this.growIfNeeded();
             this.renderWindow();
         });
@@ -1079,6 +1289,13 @@ export class TableModeController {
         });
 
         this.grid.addEventListener('dblclick', (event) => {
+            const handle = event.target instanceof Element ? event.target.closest('.table-col-resize') : null;
+            if (handle) {
+                this.autofit(Number(handle.dataset.col));
+                return;
+            }
+            // Clicks while pointing build a reference; they must not start editing another cell.
+            if (this.point) return;
             if (event.target === this.fillHandle) {
                 this.autofillToData();
                 return;
@@ -1098,15 +1315,23 @@ export class TableModeController {
         });
 
         this.editor.addEventListener('keydown', (event) => this.onEditorKey(event));
-        this.editor.addEventListener('input', () => {
-            this.formulaInput.value = this.editor.value;
-            const minWidth = parseFloat(this.editor.style.minWidth) || 0;
-            this.editor.style.width = `${Math.max(minWidth, (this.editor.value.length + 2) * 7.5)}px`;
+        this.editor.addEventListener('input', () => this.onFormulaInput(this.editor, true));
+        // Clicking inside an input moves the caret, which ends pointing and makes suggestions stale.
+        [this.editor, this.formulaInput].forEach((input) => input.addEventListener('mousedown', () => {
+            this.point = null;
+            this.hideSuggest();
+        }));
+        this.suggestBox.addEventListener('mousedown', (event) => {
+            event.preventDefault();
+            const option = event.target instanceof Element ? event.target.closest('[data-name]') : null;
+            if (option) this.acceptSuggest(option.dataset.name);
         });
         // Focus is already moving elsewhere (e.g. the formula bar), so don't pull it back.
         this.editor.addEventListener('blur', () => this.commitEdit(false));
 
         this.formulaInput.addEventListener('keydown', (event) => {
+            if (this.suggestKey(event)) return;
+            if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) this.point = null;
             if (event.key === 'Enter') {
                 event.preventDefault();
                 this.setActiveValue(this.formulaInput.value);
@@ -1120,6 +1345,13 @@ export class TableModeController {
             }
         });
         this.formulaInput.addEventListener('change', () => this.setActiveValue(this.formulaInput.value));
+        this.formulaInput.addEventListener('input', () => this.onFormulaInput(this.formulaInput, true));
+        this.formulaInput.addEventListener('focus', () => this.drawRefs());
+        this.formulaInput.addEventListener('blur', () => {
+            this.point = null;
+            this.hideSuggest();
+            this.drawRefs();
+        });
 
         this.exportFrom.addEventListener('input', () => this.updateExportHint());
         this.exportTo.addEventListener('input', () => this.updateExportHint());
@@ -1146,8 +1378,7 @@ export class TableModeController {
         document.addEventListener('cut', (event) => {
             if (document.activeElement !== this.grid) return;
             event.preventDefault();
-            event.clipboardData.setData('text/plain', this.copyRange());
-            this.clearRange();
+            event.clipboardData.setData('text/plain', this.cutRange());
         });
         document.addEventListener('paste', (event) => {
             if (document.activeElement !== this.grid) return;
@@ -1170,6 +1401,16 @@ export class TableModeController {
         if (p.colHeader && p.rowHeader) hit = { type: 'corner' };
         else if (p.colHeader) hit = { type: 'col', c: p.c };
         else if (p.rowHeader) hit = { type: 'row', r: p.r };
+
+        // Point mode: a formula waiting for an operand takes the clicked (or dragged) cells as a reference.
+        const input = this.formulaTarget();
+        if (event.button === 0 && hit.type === 'cell' && this.canPoint(input)) {
+            event.preventDefault();
+            this.hideSuggest();
+            this.pointTo(input, p.r, p.c, event.shiftKey && Boolean(this.point));
+            this.startDrag('point', event);
+            return;
+        }
 
         if (event.button !== 0) {
             const { r1, c1, r2, c2 } = this.range();
@@ -1209,6 +1450,7 @@ export class TableModeController {
         else if (key === 'Enter' && event.shiftKey) this.move(-1, 0);
         else if (key === 'Enter' || key === 'F2') this.startEdit(null, 'edit');
         else if (key === 'Delete' || key === 'Backspace') this.clearRange();
+        else if (key === 'Escape' && this.clipboard?.cut) this.cancelCut();
         else if (key === 'Home') this.move(ctrl ? -this.sel.ar : 0, -this.sel.ac);
         else if (key === 'End') {
             const row = ctrl ? Math.max(0, this.used.rows - 1) : this.sel.ar;
@@ -1225,7 +1467,20 @@ export class TableModeController {
     }
 
     onEditorKey(event) {
+        if (this.suggestKey(event)) return;
         const arrows = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+        // F2 switches between caret editing and arrow pointing/committing, as in spreadsheets.
+        if (event.key === 'F2') {
+            event.preventDefault();
+            this.editing.mode = this.editing.mode === 'enter' ? 'edit' : 'enter';
+            return;
+        }
+        if (arrows[event.key] && this.editing?.mode === 'enter' && this.canPoint(this.editor)) {
+            event.preventDefault();
+            this.pointMove(...arrows[event.key], event.shiftKey);
+            return;
+        }
+        if (!['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) this.point = null;
         let step = null;
         if (event.key === 'Enter') step = [event.shiftKey ? -1 : 1, 0];
         else if (event.key === 'Tab') step = [0, event.shiftKey ? -1 : 1];
@@ -1262,6 +1517,8 @@ export class TableModeController {
             this.grid.scrollTop = 0;
             this.grid.scrollLeft = 0;
             this.toggleExport(false);
+            // A cut can only move cells within its own sheet; across tabs it pastes as a copy.
+            if (this.clipboard) this.clipboard.cut = null;
         }
 
         this.values = evaluateSheet(this.cells);

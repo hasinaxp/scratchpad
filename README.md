@@ -27,14 +27,14 @@ There is no backend. Your data stays in your browser and is persisted in Indexed
 Switch a tab's mode to **Table** to get a spreadsheet:
 
 - **Endless sheet**: rows and columns keep growing as you scroll; only the visible cells are rendered
-- **Formulas**: start a cell with `=`. It supports `+ - * / ^ & %`, comparisons, cell references (`A1`, `$A$1`) and ranges (`A1:B5`)
+- **Formulas**: start a cell with `=`. While a formula waits for an operand (after `=`, `(`, `,` or an operator), click or drag cells, or use the arrow keys, to insert a reference; `Shift` extends it to a range. Referenced ranges are outlined in color, and typing a function name offers matching functions (`Tab`/`Enter` to accept). It supports `+ - * / ^ & %`, comparisons, cell references (`A1`, `$A$1`) and ranges (`A1:B5`)
 - **Functions**: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `ROUND`, `ABS`, `SQRT`, `POWER`, `MOD`, `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `CONCAT`, `LEN`, `UPPER`, `LOWER`, `TRIM`
 - **Fill handle**: drag the square at the selection corner to project a series: numbers follow their trend (`2, 4` → `6, 8`), `Item 1` → `Item 2`, months and weekdays, ISO dates, and formulas with shifted references. Double-click the handle to fill down beside existing data
-- **Move cells**: drag a selection by its border; formulas that point at the moved cells follow them
+- **Move cells**: drag a selection by its border, or cut and paste it; formulas that point at the moved cells follow them
 - **Formula bar** with the cell name, plus Sum/Avg/Count of the selection in the status bar
 - **Copy/paste** with Excel and Google Sheets (TSV); copying inside the sheet keeps formulas
 - **Rows and columns**: insert or delete them from the right-click menu; references adjust automatically
-- **Sort**, **fill down/right**, **column resize**, and **undo/redo** per tab
+- **Sort**, **fill down/right**, **column resize** (double-click a column edge to fit its content), and **undo/redo** per tab
 - **CSV export** of any range: enter two corner cells (for example `A1` and `E9`), or use the current selection
 - Opening CSV or TSV text in table mode handles quoted fields
 
@@ -74,7 +74,8 @@ On macOS, use `⌘` wherever `Ctrl` is listed. Find and Replace is `⌥⌘F` (ma
 - `Arrow keys`: Move; `Shift+Arrow` extends the selection; `Ctrl+Arrow` jumps to the edge of the data
 - `Home` / `End`, `Ctrl+Home` / `Ctrl+End`: Row start/end, sheet start / end of data
 - `Ctrl+A`: Select all
-- `Ctrl+C` / `Ctrl+X` / `Ctrl+V`: Copy / cut / paste
+- `Ctrl+C` / `Ctrl+X` / `Ctrl+V`: Copy / cut / paste (a cut moves the cells when pasted; `Esc` cancels it)
+- `F2` (while editing): Switch between moving the caret and pointing at cells with the arrow keys
 - `Ctrl+D` / `Ctrl+R`: Fill down / fill right
 - `Ctrl+Z` / `Ctrl+Y`: Undo / redo
 - `Ctrl+E`: Export a range as CSV

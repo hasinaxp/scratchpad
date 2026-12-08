@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateSheet, fillSeries, formatValue, transformRefs } from '../src/tableFormula.js';
+import { FUNCTIONS, evaluateSheet, fillSeries, findRefs, formatValue, transformRefs } from '../src/tableFormula.js';
 
 const show = (cells) => evaluateSheet(cells).map((row) => row.map(formatValue));
 
@@ -52,4 +52,15 @@ test('fillSeries projects like spreadsheet autofill', () => {
     assert.deepEqual(project(['=A1*2'], [1, 3]), ['=A2*2', '=A4*2']);
     assert.deepEqual(project(['a', 'b'], [2, 3]), ['a', 'b']);
     assert.deepEqual(project(['=A1', 'x'], [2, 3]), ['=A3', 'x']);
+});
+
+test('findRefs lists cells and ranges, skipping strings and function names', () => {
+    const corners = findRefs('=SUM(A1:B$3)+C2*"D4"+LOG10(1)+$E$5').map(({ a, b }) => [a.row, a.col, b.row, b.col]);
+    assert.deepEqual(corners, [[0, 0, 2, 1], [1, 2, 1, 2], [4, 4, 4, 4]]);
+    assert.deepEqual(findRefs('A1+B2'), []);
+});
+
+test('every autocomplete function is one the evaluator knows', () => {
+    const row = Object.keys(FUNCTIONS).map((name) => `=${name}(1,1)`);
+    show([row]).flat().forEach((value, i) => assert.notEqual(value, '#NAME?', row[i]));
 });

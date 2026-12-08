@@ -313,6 +313,43 @@ export const transformRefs = (formula, fn) => {
     });
 };
 
+// Lists every reference in a formula as { a, b } corners (b === a for a single cell), in order.
+export const findRefs = (formula) => {
+    if (!`${formula}`.startsWith('=')) return [];
+    const refs = [];
+    for (const m of formula.matchAll(/"(?:[^"]|"")*"|(\$?[A-Za-z]{1,3}\$?\d+)(?:\s*:\s*(\$?[A-Za-z]{1,3}\$?\d+))?(?![A-Za-z0-9_(])/g)) {
+        if (!m[1] || /[A-Za-z0-9_$.]/.test(formula[m.index - 1] || '')) continue;
+        const a = parseRef(m[1]);
+        refs.push({ a, b: m[2] ? parseRef(m[2]) : a });
+    }
+    return refs;
+};
+
+// Signatures for formula autocomplete; keep in step with the function switch in evaluate().
+export const FUNCTIONS = {
+    ABS: 'ABS(number)',
+    AND: 'AND(logical1, …)',
+    AVERAGE: 'AVERAGE(value1, …)',
+    CONCAT: 'CONCAT(text1, …)',
+    COUNT: 'COUNT(value1, …)',
+    COUNTA: 'COUNTA(value1, …)',
+    IF: 'IF(condition, then, [else])',
+    IFERROR: 'IFERROR(value, fallback)',
+    LEN: 'LEN(text)',
+    LOWER: 'LOWER(text)',
+    MAX: 'MAX(value1, …)',
+    MIN: 'MIN(value1, …)',
+    MOD: 'MOD(number, divisor)',
+    NOT: 'NOT(logical)',
+    OR: 'OR(logical1, …)',
+    POWER: 'POWER(base, exponent)',
+    ROUND: 'ROUND(number, [digits])',
+    SQRT: 'SQRT(number)',
+    SUM: 'SUM(value1, …)',
+    TRIM: 'TRIM(text)',
+    UPPER: 'UPPER(text)'
+};
+
 // Parses a plain cell name like "B12" (case-insensitive, optional $); null if invalid.
 export const parseCellName = (text) => {
     const trimmed = `${text || ''}`.trim();
