@@ -542,6 +542,17 @@ export class CanvasTextView {
         return this.offsetAtRow(row, x);
     }
 
+    // Inverse of hitTest: viewport point just below the character at `offset`.
+    clientPointOf(offset) {
+        this.ensureLayout();
+        const rect = this.scroller.getBoundingClientRect();
+        const { x, y } = this.caretPoint(offset);
+        return {
+            x: rect.left + this.pad.left + x - this.getScrollX(),
+            y: rect.top + this.pad.top + y + this.lineHeight - this.getScrollY()
+        };
+    }
+
     // For the line-number gutter: the same rows the canvas draws.
     getMetrics() {
         this.ensureLayout();

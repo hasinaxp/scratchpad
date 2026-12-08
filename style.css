@@ -1815,6 +1815,12 @@ main {
     outline: none;
 }
 
+.table-menu button:disabled {
+    color: #555;
+    cursor: default;
+    background: transparent;
+}
+
 .table-menu kbd {
     color: #777;
     font-family: monospace;
@@ -1825,4 +1831,86 @@ main {
     margin: 4px 2px;
     border: 0;
     border-top: 1px solid #2d2d2d;
+}
+
+/* Frosted glass for every pop-up menu: the editor context menu and the sidebar submenus.
+   The blur sits on ::before because backdrop-filter on the menu itself would become the
+   containing block for the fixed-position flyout nested inside the context menu. */
+.context-menu,
+.sidebar-submenu {
+    background: linear-gradient(180deg, rgba(34, 34, 34, 0.4), rgba(17, 17, 17, 0.45)); /* --back-col -> --back-col-body */
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.07),
+        0 0 0 0.5px rgba(0, 0, 0, 0.6),
+        0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.context-menu::before,
+.sidebar-submenu::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    -webkit-backdrop-filter: blur(8px) saturate(120%);
+    backdrop-filter: blur(8px) saturate(120%);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .context-menu,
+    .sidebar-submenu {
+        background: rgba(17, 17, 17, 0.96);
+    }
+}
+
+/* Context menu items use the sidebar submenu's type so both menus read as one family. */
+.context-menu {
+    padding: 6px;
+}
+
+.context-menu button {
+    padding: 7px 8px;
+    border-radius: 4px;
+    color: #d5d5d5;
+    font-family: monospace;
+}
+
+.context-menu button:hover,
+.context-menu button:focus-visible,
+.sidebar-submenu .submenu-item:hover,
+.sidebar-submenu .saved-tab-row:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-submenu .saved-tab-row:hover .saved-tab-open {
+    background: transparent;
+}
+
+.context-menu button:disabled {
+    color: rgba(255, 255, 255, 0.28);
+    background: transparent;
+}
+
+.context-menu kbd {
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.context-menu hr {
+    margin: 4px 0;
+    border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-submenu .submenu-divider {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-submenu .saved-tabs-list {
+    scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
+/* Buttons shrink to fit inside a plain div; stretch so the flyout anchors to the menu edge. */
+.context-menu-parent > button {
+    width: 100%;
 }

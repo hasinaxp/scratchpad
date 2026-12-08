@@ -11,7 +11,8 @@ import { CanvasTextView } from './textView.js';
 import { DiffModeController } from './diffMode.js';
 import { TableModeController } from './tableMode.js';
 import { findTabMatches } from './fuzzySearch.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, isMod, keyLabel, IS_MAC } from './utils.js';
+import { ContextMenu } from './contextMenu.js';
 import {
     buildSearchRegex,
     getMatches,
@@ -1364,6 +1365,77 @@ editor.addEventListener('mouseup', refreshDecodeState);
 
 document.addEventListener('mousedown', preserveSelectionForChangeMenu);
 
+/* ---------- editor context menu ---------- */
+
+const editorMenu = new ContextMenu();
+
+// Mirrors a sidebar submenu by clicking its (hidden) buttons, so show/hide rules live in one place.
+const mirrorSubmenu = (submenu) => [...submenu.querySelectorAll('button')]
+    .filter((button) => !button.hidden)
+    .map((button) => ({ label: button.textContent.trim(), run: () => button.click() }));
+
+// execCommand goes through the textarea's own beforeinput/input path, so the image-mention
+// guard and undo history behave exactly like the keyboard shortcuts.
+const runEditorCommand = (command, value) => {
+    editor.focus({ preventScroll: true });
+    document.execCommand(command, false, value);
+};
+
+const buildEditorMenuItems = () => {
+    const { start, end } = editorController.getSelectionOffsets();
+    const hasSelection = start !== end;
+    const readOnly = editor.readOnly;
+    const items = [
+        // No selection: copy/cut the whole line, same as Ctrl+C / Ctrl+X.
+        {
+            label: 'Cut', kbd: keyLabel('Ctrl+X'), disabled: readOnly,
+            run: () => (hasSelection ? runEditorCommand('cut') : editorController.handleCopyOrCutLine(true))
+        },
+        {
+            label: 'Copy', kbd: keyLabel('Ctrl+C'),
+            run: () => (hasSelection ? runEditorCommand('copy') : editorController.handleCopyOrCutLine(false))
+        },
+        {
+            label: 'Paste', kbd: keyLabel('Ctrl+V'), disabled: readOnly || !navigator.clipboard?.readText,
+            run: () => navigator.clipboard.readText()
+                .then((text) => text && runEditorCommand('insertText', text))
+                .catch(() => {})
+        },
+        { label: 'Select all', kbd: keyLabel('Ctrl+A'), run: () => editor.select() },
+        null,
+        { label: 'Find', kbd: keyLabel('Ctrl+F'), run: () => openFindWidget(false) },
+        { label: 'Find and Replace', kbd: IS_MAC ? '⌥⌘F' : 'Ctrl+H', run: () => openFindWidget(true) }
+    ];
+
+    const extras = [];
+    if (!decodeMenuButton.hidden) extras.push({ label: 'Change', children: mirrorSubmenu(decodeSubmenu) });
+    if (!formatJsonButton.hidden) extras.push({ label: 'Format JSON', children: mirrorSubmenu(formatJsonSubmenu) });
+    if (hasSelection) extras.push({ label: 'Download selection', run: () => downloadSelectionButton.click() });
+    return extras.length ? [...items, null, ...extras] : items;
+};
+
+editor.parentElement.addEventListener('contextmenu', (event) => {
+    if (!TEXT_MODES.has(getNormalizedMode(stateStore.getActiveTab()))) return;
+    event.preventDefault();
+    closeTransientUi({ keepQueryPanel: true, keepSearchPanel: true, keepFindWidget: true });
+
+    let { clientX: x, clientY: y } = event;
+    const { start, end } = editorController.getSelectionOffsets();
+    if (event.target === editor) {
+        // Menu key / Shift+F10: the textarea is focused, so open at the caret.
+        ({ x, y } = editorView.clientPointOf(end));
+    } else {
+        // Like most editors: right-clicking outside the selection moves the caret there.
+        const offset = editorView.hitTest(x, y);
+        if (offset < start || offset > end) editorController.setSelectionOffsets(offset);
+    }
+    refreshDecodeState();
+
+    editorMenu.open(x, y, buildEditorMenuItems(), {
+        onClose: ({ restoreFocus }) => restoreFocus && editor.focus({ preventScroll: true })
+    });
+});
+
 document.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
@@ -1382,25 +1454,32 @@ window.addEventListener('keydown', (event) => {
     const activeElement = document.activeElement;
     const isMainEditorFocused = activeElement === editor;
 
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
-        event.preventDefault();
-        openFindWidget(false);
-        return;
-    }
-
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        openSearchPanel();
-        return;
-    }
-
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'h') {
+    // macOS reserves ⌘H (hide app), so Replace is ⌥⌘F there, like VS Code. Uses code: ⌥ changes event.key.
+    if (IS_MAC && event.metaKey && event.altKey && event.code === 'KeyF') {
         event.preventDefault();
         openFindWidget(true);
         return;
     }
 
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'z') {
+    if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        openFindWidget(false);
+        return;
+    }
+
+    if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        openSearchPanel();
+        return;
+    }
+
+    if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === 'h') {
+        event.preventDefault();
+        openFindWidget(true);
+        return;
+    }
+
+    if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === 'z') {
         if (!isMainEditorFocused) return;
         event.preventDefault();
         editorController.undo();
@@ -1408,7 +1487,9 @@ window.addEventListener('keydown', (event) => {
         return;
     }
 
-    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'y') {
+    // Ctrl+Y, plus ⌘⇧Z / Ctrl+Shift+Z (the Mac convention; ⌘Y is History in Mac browsers).
+    const key = event.key.toLowerCase();
+    if (isMod(event) && ((key === 'y' && !event.shiftKey) || (key === 'z' && event.shiftKey))) {
         if (!isMainEditorFocused) return;
         event.preventDefault();
         editorController.redo();
@@ -1416,13 +1497,13 @@ window.addEventListener('keydown', (event) => {
         return;
     }
 
-    if (event.ctrlKey && event.key.toLowerCase() === 't') {
+    if (isMod(event) && event.key.toLowerCase() === 't') {
         event.preventDefault();
         stateStore.addTab();
         render();
     }
 
-    if (event.ctrlKey && event.key.toLowerCase() === 'w') {
+    if (isMod(event) && event.key.toLowerCase() === 'w') {
         event.preventDefault();
         const activeTab = stateStore.getActiveTab();
         if (!activeTab) return;

@@ -7,7 +7,7 @@ import {
     parseCellName,
     transformRefs
 } from './tableFormula.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, keyLabel } from './utils.js';
 
 const MIN_ROWS = 100;
 const MIN_COLS = 26;
@@ -176,7 +176,7 @@ export class TableModeController {
         this.menu.hidden = true;
         this.menu.setAttribute('role', 'menu');
         this.menu.innerHTML = MENU_ITEMS.map((item) => (item
-            ? `<button type="button" role="menuitem" data-table-action="${item[0]}"><span>${item[1]}</span><kbd>${item[2] || ''}</kbd></button>`
+            ? `<button type="button" role="menuitem" data-table-action="${item[0]}"><span>${item[1]}</span><kbd>${keyLabel(item[2] || '')}</kbd></button>`
             : '<hr>')).join('');
         document.body.append(this.menu);
 
@@ -1026,6 +1026,7 @@ export class TableModeController {
 
     bindEvents() {
         this.shell.querySelectorAll('.table-toolbar [data-table-action]').forEach((button) => {
+            button.title = keyLabel(button.title);
             button.addEventListener('click', () => this.runAction(button.dataset.tableAction));
         });
 

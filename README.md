@@ -40,6 +40,8 @@ Switch a tab's mode to **Table** to get a spreadsheet:
 
 ## Keyboard Shortcuts
 
+On macOS, use `⌘` wherever `Ctrl` is listed. Find and Replace is `⌥⌘F` (macOS keeps `⌘H`), redo also works with `⌘⇧Z`, and `⌘T` / `⌘W` stay with the browser.
+
 ### Editor
 
 - `Ctrl+S`: Open fuzzy search

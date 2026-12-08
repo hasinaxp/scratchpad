@@ -1,4 +1,4 @@
-import { TAB_INDENT, escapeRegExp } from './utils.js';
+import { TAB_INDENT, escapeRegExp, isMod } from './utils.js';
 import { highlightTokens } from './syntaxHighlighter.js';
 
 // Above this size only a window of text around the viewport is tokenized.
@@ -1042,14 +1042,14 @@ export class EditorController {
 
         this.editor.addEventListener('keydown', (event) => {
             const isFolded = this.isFoldedViewActive();
-            if (event.ctrlKey && event.shiftKey && event.code === 'BracketLeft') {
+            if (isMod(event) && event.shiftKey && event.code === 'BracketLeft') {
                 event.preventDefault();
                 const line = this.getLineNumberFromOffset(this.getSelectionOffsets().start, this.getDisplayContent());
                 this.toggleFoldAtDisplayLine(line);
                 return;
             }
 
-            if (event.ctrlKey && event.shiftKey && event.code === 'BracketRight') {
+            if (isMod(event) && event.shiftKey && event.code === 'BracketRight') {
                 event.preventDefault();
                 const line = this.getLineNumberFromOffset(this.getSelectionOffsets().start, this.getDisplayContent());
                 if (!this.unfoldAtDisplayLine(line)) {
@@ -1073,19 +1073,19 @@ export class EditorController {
                 return;
             }
 
-            if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'k') {
+            if (isMod(event) && event.shiftKey && event.key.toLowerCase() === 'k') {
                 event.preventDefault();
                 this.deleteSelectedLines();
                 return;
             }
 
-            if (event.ctrlKey && event.shiftKey && event.key === 'Enter') {
+            if (isMod(event) && event.shiftKey && event.key === 'Enter') {
                 event.preventDefault();
                 this.insertLineRelative('above');
                 return;
             }
 
-            if (event.ctrlKey && event.key === 'Enter') {
+            if (isMod(event) && event.key === 'Enter') {
                 event.preventDefault();
                 this.insertLineRelative('below');
                 return;
@@ -1115,13 +1115,13 @@ export class EditorController {
                 return;
             }
 
-            if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'c' && start === end) {
+            if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === 'c' && start === end) {
                 event.preventDefault();
                 this.handleCopyOrCutLine(false);
                 return;
             }
 
-            if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'x' && start === end) {
+            if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === 'x' && start === end) {
                 event.preventDefault();
                 this.handleCopyOrCutLine(true);
                 return;
@@ -1161,19 +1161,19 @@ export class EditorController {
                 return;
             }
 
-            if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'd') {
+            if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === 'd') {
                 event.preventDefault();
                 this.duplicateSelectionOrLine();
                 return;
             }
 
-            if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'l') {
+            if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === 'l') {
                 event.preventDefault();
                 this.selectCurrentLine();
                 return;
             }
 
-            if (event.ctrlKey && !event.shiftKey && event.key === '/') {
+            if (isMod(event) && !event.shiftKey && event.key === '/') {
                 event.preventDefault();
                 this.toggleLineComment();
                 return;
