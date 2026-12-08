@@ -798,6 +798,18 @@ main {
     white-space: nowrap;
 }
 
+.tab-title-input {
+    min-width: 0;
+    width: 100%;
+    font: inherit;
+    color: var(--text-col);
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--acc-col);
+    border-radius: 3px;
+    padding: 0 4px;
+    outline: none;
+}
+
 .tab-header.active {
     background-color: var(--active-back-col);
     border-bottom: 1px solid var(--acc-col);
@@ -834,92 +846,155 @@ main {
 .find-widget {
     position: absolute;
     top: 8px;
-    right: 10px;
+    right: 14px;
     z-index: 40;
-    width: min(740px, calc(100% - 20px));
-    background: #1b1b1b;
-    border: 1px solid #3b3b3b;
+    width: min(440px, calc(100% - 28px));
+    padding: 5px 6px 5px 3px;
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+    /* Same glass as .context-menu */
+    background: linear-gradient(180deg, rgba(34, 34, 34, 0.82), rgba(17, 17, 17, 0.86));
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 6px;
-    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
-    padding: 8px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.07),
+        0 0 0 0.5px rgba(0, 0, 0, 0.6),
+        0 12px 32px rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: blur(8px) saturate(120%);
+    backdrop-filter: blur(8px) saturate(120%);
+}
+
+.find-rows {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
 }
 
 .find-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 2px;
 }
 
-.find-row-spacer {
-    width: 20px;
-    min-width: 20px;
+/* Input with the match toggles sitting inside its right end. */
+.find-field {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    padding-right: 3px;
+    margin-right: 4px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 4px;
+}
+
+.find-field:focus-within {
+    border-color: var(--acc-col);
 }
 
 .find-input {
-    min-width: 160px;
     flex: 1;
-    height: 28px;
-    border: 1px solid #3a3a3a;
-    background: #111;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    background: transparent;
     color: #e6e6e6;
-    border-radius: 4px;
     padding: 0 8px;
     font-family: monospace;
     font-size: 12px;
     outline: none;
 }
 
-.find-input:focus {
-    border-color: var(--acc-col);
+.find-input::placeholder {
+    color: var(--placeholder-col);
 }
 
 .find-count {
-    min-width: 56px;
+    min-width: 52px;
+    padding: 0 4px;
     text-align: center;
     font-family: monospace;
     font-size: 11px;
-    color: #a9a9a9;
+    color: #8f8f8f;
+    white-space: nowrap;
 }
 
 .find-icon-btn,
 .find-toggle,
 .find-action {
-    height: 26px;
-    min-width: 26px;
-    border: 1px solid #3a3a3a;
-    background: #222;
-    color: #d6d6d6;
-    border-radius: 4px;
-    padding: 0 8px;
+    height: 22px;
+    min-width: 22px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #b8b8b8;
+    border-radius: 3px;
     font-family: monospace;
-    font-size: 12px;
+    font-size: 11px;
     cursor: pointer;
+}
+
+.find-icon-btn svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.find-expand {
+    height: 26px;
+    margin-top: 0;
+}
+
+.find-expand svg {
+    transition: transform 0.12s ease;
+}
+
+.find-expand[aria-expanded="true"] svg {
+    transform: rotate(90deg);
 }
 
 .find-icon-btn:hover,
 .find-toggle:hover,
 .find-action:hover {
-    background: #2a2a2a;
+    background: rgba(255, 255, 255, 0.08);
+    color: #eee;
+}
+
+.find-icon-btn:focus-visible,
+.find-toggle:focus-visible,
+.find-action:focus-visible {
+    outline: 1px solid var(--acc-col);
+    outline-offset: -1px;
 }
 
 .find-toggle[aria-pressed="true"] {
-    border-color: #4c8b86;
-    background: #1c3533;
+    border-color: rgba(44, 183, 174, 0.6);
+    background: rgba(44, 183, 174, 0.18);
     color: #d8f4f2;
 }
 
 .find-action {
-    min-width: 86px;
+    padding: 0 8px;
 }
 
 .find-error {
     font-family: monospace;
     font-size: 11px;
     color: #ff9c9c;
-    padding-left: 26px;
+    padding: 0 2px;
 }
 
 .tab-content[data-mode="diff"] .editor-shell,
@@ -1312,10 +1387,46 @@ main {
 .search-scope {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    width: fit-content;
     color: #bdbdbd;
     font-size: 12px;
     font-family: monospace;
+    cursor: pointer;
+    user-select: none;
+}
+
+.search-scope:hover {
+    color: #e6e6e6;
+}
+
+.search-scope input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.35) center / 10px 10px no-repeat;
+    cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.search-scope:hover input[type="checkbox"] {
+    border-color: rgba(255, 255, 255, 0.4);
+}
+
+.search-scope input[type="checkbox"]:checked {
+    border-color: var(--acc-col);
+    background-color: var(--acc-col);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 5.2l2 2L8 3' fill='none' stroke='%23111' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.search-scope input[type="checkbox"]:focus-visible {
+    outline: 1px solid var(--acc-col);
+    outline-offset: 2px;
 }
 
 .text-view-scroller::-webkit-scrollbar {

@@ -83,6 +83,8 @@
                     <span>Query</span>
                 </button>
                 <div id="files-submenu" class="sidebar-submenu" role="menu" aria-label="Files actions" hidden>
+                    <button id="open-file-btn" class="submenu-item" type="button" role="menuitem">Open</button>
+                    <div class="submenu-divider" role="separator"></div>
                     <button id="export-localstorage-btn" class="submenu-item" type="button" role="menuitem">Export data</button>
                     <button id="import-localstorage-btn" class="submenu-item" type="button" role="menuitem">Import data</button>
                     <button id="download-tab-btn" class="submenu-item" type="button" role="menuitem">Download tab content</button>
@@ -110,6 +112,7 @@
                     <button id="format-json-minified-btn" class="submenu-item" type="button" role="menuitem">Minified</button>
                 </div>
                 <input id="import-localstorage-input" type="file" accept="application/json" hidden>
+                <input id="open-file-input" type="file" hidden>
             </aside>
 
             <main>
@@ -118,24 +121,37 @@
                 </div>
                 <div class="tab-content" data-mode="text">
                     <section id="find-widget" class="find-widget" aria-label="Find and replace" hidden>
-                        <div class="find-row">
-                            <button id="find-toggle-replace" class="find-icon-btn" type="button" aria-label="Toggle replace" aria-expanded="true">v</button>
-                            <input id="find-input" class="find-input" type="text" placeholder="Find" autocomplete="off">
-                            <button id="find-prev" class="find-icon-btn" type="button" aria-label="Previous match">^</button>
-                            <button id="find-next" class="find-icon-btn" type="button" aria-label="Next match">v</button>
-                            <span id="find-count" class="find-count">0 / 0</span>
-                            <button id="find-match-case" class="find-toggle" type="button" aria-pressed="false">Aa</button>
-                            <button id="find-whole-word" class="find-toggle" type="button" aria-pressed="false">W</button>
-                            <button id="find-use-regex" class="find-toggle" type="button" aria-pressed="false">.*</button>
-                            <button id="find-close" class="find-icon-btn" type="button" aria-label="Close find">x</button>
+                        <button id="find-toggle-replace" class="find-icon-btn find-expand" type="button" aria-label="Toggle replace" aria-expanded="true">
+                            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+                        </button>
+                        <div class="find-rows">
+                            <div class="find-row">
+                                <div class="find-field">
+                                    <input id="find-input" class="find-input" type="text" placeholder="Find" autocomplete="off">
+                                    <button id="find-match-case" class="find-toggle" type="button" aria-pressed="false" title="Match case">Aa</button>
+                                    <button id="find-whole-word" class="find-toggle" type="button" aria-pressed="false" title="Whole word">W</button>
+                                    <button id="find-use-regex" class="find-toggle" type="button" aria-pressed="false" title="Regular expression">.*</button>
+                                </div>
+                                <span id="find-count" class="find-count">0 / 0</span>
+                                <button id="find-prev" class="find-icon-btn" type="button" aria-label="Previous match" title="Previous match">
+                                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg>
+                                </button>
+                                <button id="find-next" class="find-icon-btn" type="button" aria-label="Next match" title="Next match">
+                                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+                                </button>
+                                <button id="find-close" class="find-icon-btn" type="button" aria-label="Close find" title="Close">
+                                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>
+                                </button>
+                            </div>
+                            <div id="replace-row" class="find-row">
+                                <div class="find-field">
+                                    <input id="replace-input" class="find-input" type="text" placeholder="Replace" autocomplete="off">
+                                </div>
+                                <button id="replace-one" class="find-action" type="button">Replace</button>
+                                <button id="replace-all" class="find-action" type="button">All</button>
+                            </div>
+                            <div id="find-error" class="find-error" hidden>Invalid regular expression</div>
                         </div>
-                        <div id="replace-row" class="find-row">
-                            <span class="find-row-spacer" aria-hidden="true"></span>
-                            <input id="replace-input" class="find-input" type="text" placeholder="Replace" autocomplete="off">
-                            <button id="replace-one" class="find-action" type="button">Replace</button>
-                            <button id="replace-all" class="find-action" type="button">Replace All</button>
-                        </div>
-                        <div id="find-error" class="find-error" hidden>Invalid regular expression</div>
                     </section>
                     <div class="editor-shell">
                         <div id="line-numbers" class="line-numbers" aria-hidden="true"></div>
@@ -205,13 +221,9 @@
                         <span id="status-lines" class="status-item">Lines 1</span>
                         <span id="status-chars" class="status-item">Chars 0</span>
                         <button id="status-wrap-toggle" class="status-wrap-toggle" type="button" aria-pressed="true">Wrap: On</button>
+                        <button id="status-text-language" class="status-language" type="button" aria-haspopup="menu" aria-label="Text language">Markdown</button>
                         <label class="status-language-wrap" for="status-mode">Mode</label>
-                        <select id="status-mode" class="status-language" aria-label="Editor mode">
-                            <option value="text" selected>Text</option>
-                            <option value="json">JSON</option>
-                            <option value="diff">Diff</option>
-                            <option value="table">Table</option>
-                        </select>
+                        <button id="status-mode" class="status-language" type="button" aria-haspopup="menu" aria-label="Editor mode">Text</button>
                     </div>
                 </div>
             </main>

@@ -47,6 +47,8 @@ const searchMenuButton = byId('search-menu-btn');
 const formatJsonButton = byId('format-json-btn');
 const queryButton = byId('query-btn');
 const filesSubmenu = byId('files-submenu');
+const openFileButton = byId('open-file-btn');
+const openFileInput = byId('open-file-input');
 const savedTabsList = byId('saved-tabs-list');
 const closeTabDialog = byId('close-tab-dialog');
 const closeTabMessage = byId('close-tab-message');
@@ -91,6 +93,9 @@ const statusLines = byId('status-lines');
 const statusChars = byId('status-chars');
 const statusWrapToggle = byId('status-wrap-toggle');
 const statusMode = byId('status-mode');
+const MODE_LABELS = { text: 'Text', json: 'JSON', diff: 'Diff', table: 'Table' };
+const statusTextLanguage = byId('status-text-language');
+const LANGUAGE_LABELS = { markdown: 'Markdown', python: 'Python', java: 'Java', yaml: 'YAML', c: 'C/C++' };
 const findWidget = byId('find-widget');
 const findToggleReplace = byId('find-toggle-replace');
 const findInput = byId('find-input');
@@ -131,6 +136,13 @@ const languageToExt = {
     json: 'json',
     diff: 'diff.txt',
     table: 'csv'
+};
+
+// Text tabs save with their language's extension; Markdown keeps .txt as before.
+const TEXT_LANGUAGE_EXT = { python: 'py', java: 'java', yaml: 'yaml', c: 'c' };
+const getDownloadExt = (tab) => {
+    const mode = getNormalizedMode(tab);
+    return (mode === 'text' && TEXT_LANGUAGE_EXT[tab?.language]) || languageToExt[mode] || 'txt';
 };
 
 const TEXT_MODES = new Set(['text', 'json']);
@@ -339,7 +351,6 @@ const setFindWidgetOpen = (open, { withReplace = false } = {}) => {
 
     replaceRow.hidden = !findState.showReplace;
     findToggleReplace.setAttribute('aria-expanded', String(findState.showReplace));
-    findToggleReplace.textContent = findState.showReplace ? 'v' : '>';
     findWidget.hidden = false;
 
     try {
@@ -866,9 +877,9 @@ const render = () => {
         editorController.renderActiveTab();
     }
 
-    if (statusMode.value !== mode) {
-        statusMode.value = mode;
-    }
+    statusMode.textContent = MODE_LABELS[mode];
+    statusTextLanguage.hidden = mode !== 'text';
+    statusTextLanguage.textContent = LANGUAGE_LABELS[activeTab?.language] || LANGUAGE_LABELS.markdown;
 
     if (statusWrapToggle) {
         statusWrapToggle.textContent = `Wrap: ${wrapEnabled ? 'On' : 'Off'}`;
@@ -918,6 +929,10 @@ tabsView = new TabsView({
     },
     onClose: (tabId) => {
         requestCloseTab(tabId);
+    },
+    onRename: (tabId, name) => {
+        stateStore.renameTab(tabId, name);
+        render();
     }
 });
 
@@ -977,11 +992,48 @@ tableModeController = new TableModeController({
 
 refreshEditorDependentUiState();
 
-statusMode.addEventListener('change', () => {
-    const mode = getNormalizedMode({ mode: statusMode.value });
+const setActiveTabMode = (mode) => {
     stateStore.updateActiveTabMode(mode);
     editorController.setMode(mode);
     render();
+};
+
+const setActiveTabLanguage = (language) => {
+    stateStore.updateActiveTabLanguage(language);
+    editorController.renderHighlight();
+    render();
+};
+
+const statusMenu = new ContextMenu();
+
+// A pick-one menu over the status bar, from leftEdgeOf's left edge to button's right edge.
+// It opens upward because the status bar is at the bottom of the window.
+const openStatusMenu = (button, leftEdgeOf, labels, current, pick) => {
+    const items = Object.entries(labels).map(([value, label]) => ({
+        label,
+        kbd: value === current ? '✓' : '',
+        run: () => pick(value)
+    }));
+    const box = button.getBoundingClientRect();
+    const left = leftEdgeOf.getBoundingClientRect().left;
+    statusMenu.open(left, box.top, items, {
+        onClose: ({ restoreFocus }) => restoreFocus && button.focus()
+    });
+    const menu = statusMenu.root;
+    menu.style.minWidth = '0';
+    menu.style.width = `${box.right - left}px`;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${Math.max(4, box.top - menu.offsetHeight - 6)}px`;
+};
+
+statusMode.addEventListener('click', () => {
+    openStatusMenu(statusMode, statusWrapToggle, MODE_LABELS,
+        getNormalizedMode(stateStore.getActiveTab()), setActiveTabMode);
+});
+
+statusTextLanguage.addEventListener('click', () => {
+    openStatusMenu(statusTextLanguage, statusWrapToggle, LANGUAGE_LABELS,
+        stateStore.getActiveTab()?.language || 'markdown', setActiveTabLanguage);
 });
 
 statusWrapToggle.addEventListener('click', () => {
@@ -1093,7 +1145,6 @@ findToggleReplace.addEventListener('click', () => {
     findState.showReplace = !findState.showReplace;
     replaceRow.hidden = !findState.showReplace;
     findToggleReplace.setAttribute('aria-expanded', String(findState.showReplace));
-    findToggleReplace.textContent = findState.showReplace ? 'v' : '>';
 });
 
 findClose.addEventListener('click', () => {
@@ -1204,6 +1255,35 @@ queryInput.addEventListener('keydown', (event) => {
     }
 });
 
+// Opens a local file in a new tab: .json in JSON mode, .csv in table mode, anything else as text,
+// highlighted by extension (Markdown when the extension isn't one we highlight).
+const OPEN_MODE_BY_EXT = { json: 'json', csv: 'table' };
+const OPEN_LANGUAGE_BY_EXT = {
+    py: 'python', java: 'java', yml: 'yaml', yaml: 'yaml',
+    c: 'c', h: 'c', cpp: 'c', cc: 'c', hpp: 'c'
+};
+
+openFileButton.addEventListener('click', () => {
+    openFileInput.value = '';
+    openFileInput.click();
+});
+
+openFileInput.addEventListener('change', async () => {
+    const file = openFileInput.files?.[0];
+    if (!file) return;
+
+    try {
+        const text = await file.text();
+        const ext = file.name.split('.').pop().toLowerCase();
+        stateStore.addTab(text);
+        stateStore.updateActiveTabLanguage(OPEN_LANGUAGE_BY_EXT[ext] || 'markdown');
+        setActiveTabMode(OPEN_MODE_BY_EXT[ext] || 'text');
+        setFilesMenuOpen(false);
+    } catch {
+        window.alert(`Could not open ${file.name}.`);
+    }
+});
+
 exportLocalStorageButton.addEventListener('click', () => {
     const snapshot = stateStore.exportStateSnapshot();
     downloadBlobText(JSON.stringify(snapshot, null, 2), 'scratchpad-data.json');
@@ -1240,7 +1320,7 @@ downloadTabButton.addEventListener('click', () => {
 
     const mode = getNormalizedMode(activeTab);
 
-    const ext = languageToExt[mode] || 'txt';
+    const ext = getDownloadExt(activeTab);
     const title = sanitizeFileName(activeTab.title);
     const isDiffMode = mode === 'diff';
     const isTableMode = mode === 'table';
@@ -1257,7 +1337,7 @@ downloadSelectionButton.addEventListener('click', () => {
     if (!text) return;
 
     const activeTab = stateStore.getActiveTab();
-    const ext = languageToExt[getNormalizedMode(activeTab)] || 'txt';
+    const ext = getDownloadExt(activeTab);
     downloadBlobText(text, `${sanitizeFileName(activeTab?.title)}-selection.${ext}`);
     setFilesMenuOpen(false);
 });

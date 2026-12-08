@@ -19,6 +19,10 @@ const normalizeMode = (value) => {
     return 'text';
 };
 
+// Highlighting language for Text mode; old tabs stored python/java/yaml as their mode.
+const TEXT_LANGUAGES = new Set(['markdown', 'python', 'java', 'yaml', 'c']);
+const normalizeLanguage = (tab) => [tab?.language, tab?.mode].find((value) => TEXT_LANGUAGES.has(value)) || 'markdown';
+
 const createDefaultTable = () => ({
     rows: 20,
     cols: 8,
@@ -38,10 +42,12 @@ const createTabRecord = (state, content = '') => {
     const tab = {
         id,
         title: deriveTabTitle(content, index),
+        titleLocked: false,
         content,
         wrap: true,
         scrollTop: 0,
         mode: 'text',
+        language: 'markdown',
         diff: {
             left: '',
             right: ''
@@ -189,13 +195,18 @@ const migrateLegacyState = () => {
 
 const normalizeTab = (tab, index) => ({
     id: typeof tab?.id === 'string' && tab.id.length > 0 ? tab.id : createTabId(),
-    title: deriveTabTitle(tab?.content || '', index + 1),
+    // A title the user typed stays until they rename again; otherwise it follows the first line.
+    titleLocked: tab?.titleLocked === true && typeof tab?.title === 'string' && tab.title.trim().length > 0,
+    title: tab?.titleLocked === true && typeof tab?.title === 'string' && tab.title.trim().length > 0
+        ? tab.title
+        : deriveTabTitle(tab?.content || '', index + 1),
     content: typeof tab?.content === 'string' ? tab.content : '',
     wrap: typeof tab?.wrap === 'boolean' ? tab.wrap : true,
     scrollTop: typeof tab?.scrollTop === 'number' ? tab.scrollTop : 0,
     mode: normalizeMode(typeof tab?.mode === 'string'
         ? tab.mode
         : tab?.language),
+    language: normalizeLanguage(tab),
     diff: {
         left: typeof tab?.diff?.left === 'string' ? tab.diff.left : '',
         right: typeof tab?.diff?.right === 'string' ? tab.diff.right : ''
@@ -502,9 +513,23 @@ export class EditorStateStore {
         if (!activeTab) return;
 
         activeTab.content = content;
-        const tabIndex = this.state.tabs.findIndex((tab) => tab.id === activeTab.id);
-        activeTab.title = deriveTabTitle(content, tabIndex + 1);
+        if (!activeTab.titleLocked) {
+            const tabIndex = this.state.tabs.findIndex((tab) => tab.id === activeTab.id);
+            activeTab.title = deriveTabTitle(content, tabIndex + 1);
+        }
         this.scheduleSave();
+    }
+
+    // An empty name hands the title back to the first line of content.
+    renameTab(tabId, name) {
+        const tabIndex = this.state.tabs.findIndex((tab) => tab.id === tabId);
+        if (tabIndex === -1) return;
+
+        const tab = this.state.tabs[tabIndex];
+        const trimmed = `${name || ''}`.trim();
+        tab.titleLocked = trimmed.length > 0;
+        tab.title = trimmed || deriveTabTitle(tab.content, tabIndex + 1);
+        this.saveImmediate();
     }
 
     updateActiveTabScroll(scrollTop) {
@@ -520,6 +545,14 @@ export class EditorStateStore {
         if (!activeTab) return;
 
         activeTab.mode = mode;
+        this.saveImmediate();
+    }
+
+    updateActiveTabLanguage(language) {
+        const activeTab = this.getActiveTab();
+        if (!activeTab) return;
+
+        activeTab.language = language;
         this.saveImmediate();
     }
 
@@ -552,8 +585,10 @@ export class EditorStateStore {
 
         if (typeof content === 'string') {
             activeTab.content = content;
-            const tabIndex = this.state.tabs.findIndex((tab) => tab.id === activeTab.id);
-            activeTab.title = deriveTabTitle(content, tabIndex + 1);
+            if (!activeTab.titleLocked) {
+                const tabIndex = this.state.tabs.findIndex((tab) => tab.id === activeTab.id);
+                activeTab.title = deriveTabTitle(content, tabIndex + 1);
+            }
         }
 
         this.scheduleSave();

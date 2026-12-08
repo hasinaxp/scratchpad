@@ -838,8 +838,8 @@ export class EditorController {
     }
 
     toggleLineComment() {
-        const mode = this.getMode();
-        const commentPrefix = mode === 'text' ? '#' : '//';
+        const language = this.getHighlightLanguage();
+        const commentPrefix = ['java', 'c', 'json'].includes(language) ? '//' : '#';
         const commentMatcher = new RegExp(`^(\\s*)${escapeRegExp(commentPrefix)}\\s?`);
 
         const { start, end } = this.getSelectionOffsets();
@@ -984,6 +984,12 @@ export class EditorController {
         return rawMode;
     }
 
+    // JSON mode highlights as JSON; Text mode uses the tab's chosen language.
+    getHighlightLanguage() {
+        const mode = this.getMode();
+        return mode === 'text' ? (this.stateStore.getActiveTab()?.language || 'markdown') : mode;
+    }
+
     renderHighlight() {
         if (!this.highlightEnabled) {
             this.view.setTokens([]);
@@ -992,7 +998,7 @@ export class EditorController {
 
         const content = this.getDisplayContent();
         if (content.length <= HIGHLIGHT_WINDOW_THRESHOLD) {
-            this.view.setTokens(highlightTokens(content, this.getMode()));
+            this.view.setTokens(highlightTokens(content, this.getHighlightLanguage()));
             return;
         }
 
@@ -1002,7 +1008,7 @@ export class EditorController {
         const lineStart = content.lastIndexOf('\n', start) + 1;
         if (start - lineStart < 2_000) start = lineStart;
         const end = Math.min(content.length, visibleEnd + HIGHLIGHT_WINDOW_MARGIN);
-        this.view.setTokens(highlightTokens(content.slice(start, end), this.getMode()), start);
+        this.view.setTokens(highlightTokens(content.slice(start, end), this.getHighlightLanguage()), start);
     }
 
     // Big documents are highlighted in a window; re-run it once the viewport nears the window's edge.
